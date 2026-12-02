@@ -7,6 +7,9 @@
 
 #ifndef M_DMA_UART_H_
 #define M_DMA_UART_H_
+#include <stdatomic.h>
+#include <stdbool.h>
+#include <stdint.h>
 #include "main.h"
 #include "cobs.h"
  #include "dartt.h"
@@ -33,6 +36,15 @@ typedef struct dma_uart_t
 	dartt_buffer_t rx_decode_alias;	//dartt buffer alias for decoded buffer
 	payload_layer_msg_t rx_pld_msg;	//dartt helper structure
 
+	/* RX handoff (ISR producer -> main consumer). Single slot, ownership-based:
+	 *  - rx_frame_ready == false: ISR owns rx_decoded / rx_decode_alias and may write them.
+	 *  - rx_frame_ready == true:  main owns them. ISR must not touch them; a frame arriving now is dropped
+	 *                             and counted in rx_overrun_count.
+	 * Only the ISR sets the flag; only main clears it (via m_uart_rx_frame_release). */
+	atomic_bool rx_frame_ready;
+	volatile uint32_t rx_overrun_count;	//frames dropped because main hadn't released the previous one (ISR-written only)
+	volatile uint32_t rx_decode_err_count;	//frames that failed COBS decode (ISR-written only)
+
 
 	cobs_buf_t tx_mem;	//raw data buffer - encoded
 	dartt_buffer_t tx_buf_alias;	//dartt data buffer - unencoded. encoding invalidates this buffer due to referring to the same memory, so be sure to invalidate by setting this len=0 after an encode.
@@ -49,6 +61,25 @@ void m_uart_enable_rx_interrupt(dma_uart_t * h);
 void m_uart_disable_rx_interrupt(dma_uart_t * h);
 int m_uart_dma_transmit(dma_uart_t * h);
 uint32_t m_uart_bytes_to_send(dma_uart_t * h);
+
+/* Main-thread side of the RX handoff.
+ * Usage:
+ *   if(m_uart_rx_frame_available(h)) {
+ *       ... parse h->rx_decode_alias / h->rx_decoded (ISR will not modify them) ...
+ *       m_uart_rx_frame_release(h);	//must be called when done, or all further frames are dropped
+ *   }
+ */
+static inline bool m_uart_rx_frame_available(dma_uart_t * h)
+{
+	return atomic_load_explicit(&h->rx_frame_ready, memory_order_acquire);
+}
+
+static inline void m_uart_rx_frame_release(dma_uart_t * h)
+{
+	h->rx_decoded.length = 0;
+	h->rx_decode_alias.len = 0;
+	atomic_store_explicit(&h->rx_frame_ready, false, memory_order_release);
+}
 
 int init_dma_uart(dma_uart_t * h,
 		USART_TypeDef * Instance,

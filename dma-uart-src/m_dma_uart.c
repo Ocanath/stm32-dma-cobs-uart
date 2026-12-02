@@ -82,6 +82,9 @@ int init_dma_uart(dma_uart_t * h,
 	{
 		return -1;
 	}
+	atomic_init(&h->rx_frame_ready, false);
+	h->rx_overrun_count = 0;
+	h->rx_decode_err_count = 0;
 	h->Instance = Instance;
 	h->rxdma = rxdma;
 	h->txdma = txdma;
@@ -151,8 +154,27 @@ void m_uart_it_handler(dma_uart_t * h)
 		h->rxdma->CCR &= ~DMA_CCR_EN;
 		h->rxdma->CNDTR = h->rx_mem.size;	//may need to frame disable/enable
 		h->rxdma->CCR |= DMA_CCR_EN;
-		cobs_decode_double_buffer(&h->rx_mem, &h->rx_decoded);
-		h->rx_decode_alias.len = h->rx_decoded.length; //dumb, but we have to copy the length because we have a dartt buffer and cobs buffer. Should really do something to unify these..
+		if(atomic_load_explicit(&h->rx_frame_ready, memory_order_acquire))
+		{
+			//main still owns rx_decoded; do not touch it. Drop this frame.
+			h->rx_overrun_count++;
+		}
+		else
+		{
+			int rc = cobs_decode_double_buffer(&h->rx_mem, &h->rx_decoded);
+			if(rc == COBS_SUCCESS)
+			{
+				h->rx_decode_alias.len = h->rx_decoded.length; //dumb, but we have to copy the length because we have a dartt buffer and cobs buffer. Should really do something to unify these..
+				//publish: all writes above are visible to main before it observes the flag
+				atomic_store_explicit(&h->rx_frame_ready, true, memory_order_release);
+			}
+			else
+			{
+				h->rx_decoded.length = 0;
+				h->rx_decode_alias.len = 0;
+				h->rx_decode_err_count++;
+			}
+		}
 	}
 
 	if(h->de_port != NULL)

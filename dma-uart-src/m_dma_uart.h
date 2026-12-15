@@ -27,6 +27,8 @@ typedef struct dma_uart_t
 	GPIO_TypeDef * de_port;
 	uint16_t de_pin;
 
+	size_t tail;	//superloop maintained. This is how we keep track of the data we've already consumed.
+
 	cobs_buf_t rx_mem;	//raw data buffer, encoded
 	cobs_buf_t rx_decoded;	//cobs unstuffed - decoded buffer
 
@@ -38,15 +40,13 @@ typedef struct dma_uart_t
 	dartt_buffer_t tx_buf_alias;	//dartt data buffer - unencoded. encoding invalidates this buffer due to referring to the same memory, so be sure to invalidate by setting this len=0 after an encode.
 }dma_uart_t;
 
-enum {ERROR_UART_BAD_INPUT = -1, SUCCESS_UART = 0};
+enum {ERROR_DMA_RING_EMPTY = -2, ERROR_UART_BAD_INPUT = -1, SUCCESS_UART = 0, NO_FRAME_FOUND_UART = 1};
 
 
 void m_uart_it_handler(dma_uart_t * h);
 void m_uart_tx_start(dma_uart_t * h, uint8_t * buf, int size);
 void m_uart_rxdma_handler(DMA_TypeDef * dma, uint32_t channel_index);
 void m_uart_txdma_handler(DMA_TypeDef * dma, uint32_t channel_index);
-void m_uart_enable_rx_interrupt(dma_uart_t * h);
-void m_uart_disable_rx_interrupt(dma_uart_t * h);
 int m_uart_dma_transmit(dma_uart_t * h);
 uint32_t m_uart_bytes_to_send(dma_uart_t * h);
 

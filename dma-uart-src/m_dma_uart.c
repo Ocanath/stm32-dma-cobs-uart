@@ -120,19 +120,6 @@ int init_dma_uart(dma_uart_t * h,
 	return 0;
 }
 
-
-/**/
-void m_uart_disable_rx_interrupt(dma_uart_t * h)
-{
-	h->Instance->CR1 &= ~USART_CR1_RXNEIE;
-}
-
-/**/
-void m_uart_enable_rx_interrupt(dma_uart_t * h)
-{
-	h->Instance->CR1 |= USART_CR1_RXNEIE;
-}
-
 /*
  * Baremetal uart handler.
  *
@@ -143,17 +130,17 @@ void m_uart_enable_rx_interrupt(dma_uart_t * h)
  * */
 void m_uart_it_handler(dma_uart_t * h)
 {
-	uint16_t rdr = (uint16_t)h->Instance->RDR;	//read RDR, thus clearing the associated interrupt flag
-	if(rdr == 0)	//rxne will always be zero, because the DMA clears the FIFO. That means we don't care about the state of that bit - we only need to check RDR, or alternatively the most recent value in DMA memory
-	{
-		h->rx_mem.length = (h->rx_mem.size - (size_t)h->rxdma->CNDTR);	//load length based on dma register status. It counts down so we just reverse it from the known transfer size
-		//reset the dma pointer back to zero. we received a COBS frame, so everything preceeding is irrelevant.
-		h->rxdma->CCR &= ~DMA_CCR_EN;
-		h->rxdma->CNDTR = h->rx_mem.size;	//may need to frame disable/enable
-		h->rxdma->CCR |= DMA_CCR_EN;
-		cobs_decode_double_buffer(&h->rx_mem, &h->rx_decoded);
-		h->rx_decode_alias.len = h->rx_decoded.length; //dumb, but we have to copy the length because we have a dartt buffer and cobs buffer. Should really do something to unify these..
-	}
+//	uint16_t rdr = (uint16_t)h->Instance->RDR;	//read RDR, thus clearing the associated interrupt flag
+//	if(rdr == 0)	//rxne will always be zero, because the DMA clears the FIFO. That means we don't care about the state of that bit - we only need to check RDR, or alternatively the most recent value in DMA memory
+//	{
+//		h->rx_mem.length = (h->rx_mem.size - (size_t)h->rxdma->CNDTR);	//load length based on dma register status. It counts down so we just reverse it from the known transfer size
+//		//reset the dma pointer back to zero. we received a COBS frame, so everything preceeding is irrelevant.
+//		h->rxdma->CCR &= ~DMA_CCR_EN;
+//		h->rxdma->CNDTR = h->rx_mem.size;	//may need to frame disable/enable
+//		h->rxdma->CCR |= DMA_CCR_EN;
+//		cobs_decode_double_buffer(&h->rx_mem, &h->rx_decoded);
+//		h->rx_decode_alias.len = h->rx_decoded.length; //dumb, but we have to copy the length because we have a dartt buffer and cobs buffer. Should really do something to unify these..
+//	}
 
 	if(h->de_port != NULL)
 	{
@@ -173,6 +160,57 @@ void m_uart_it_handler(dma_uart_t * h)
 uint32_t m_uart_bytes_to_send(dma_uart_t * h)
 {
 	return h->txdma->CNDTR;
+}
+
+/**
+ * Folded up logic:
+ * 	-'pop' by advancing tail until you see a delimiter
+ * 	-once you
+ */
+int m_uart_drain_cobs_decode(dma_uart_t * h)
+{
+	if(h == NULL)
+	{
+		return ERROR_UART_BAD_INPUT;
+	}
+
+	size_t head = (h->rx_mem.size - (size_t)h->rxdma->CNDTR);
+	size_t start_tail = h->tail;
+	size_t tail = h->tail;
+	for(; tail != head; tail++)
+	{
+		if(tail == h->rx_mem.size)
+		{
+			tail = 0;
+		}
+		if(h->rx_mem.buf[tail] == 0)
+		{
+			//delimiter
+			cobs_buf_t encoded = {
+					.buf = &(h->rx_mem.buf[start_tail]),
+					.length = (tail - start_tail) + 1,
+					.size = h->rx_mem.size - start_tail,
+					.encoded_state = COBS_ENCODED
+			};
+			cobs_decode_double_buffer(&encoded, &h->rx_decoded);
+
+			//regardless of cobs success or failure, locating a delimiter means we have to pop the whole frame by assigning h->tail to the current tail
+			tail++;
+			if(tail == h->rx_mem.size)	//wrap before assignment
+			{
+				tail = 0;
+			}
+			h->tail = tail;		//this effectively pops the whole frame off at once, with cheaper circular buffer logic (equality instead of division via modulo)
+
+			//we need to do something to indicate to the software that a frame was found.
+			//I think that signal is h->rx_decoded.length?
+			//and the downstream handler has to zero that out once handled.
+			//but also, we have to exit this function once a frame was found. Preserving tail via h->tail means the next pass will pick up where we left off
+			return SUCCESS_UART;
+		}
+	}
+
+	return NO_FRAME_FOUND_UART;
 }
 
 /**

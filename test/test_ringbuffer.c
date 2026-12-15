@@ -1,9 +1,91 @@
-#include "dartt_crc.h"
-#include "dartt.h"
 #include "unity.h"
-// #include "m_dma_uart.h"
+#include "m_dma_uart.h"
+#include "cobs.h"		/* Ceedling links a source only if the test includes its header directly */
+#include "fake_hal.h"	/* links test/support/fake_hal.c: recording HAL_GPIO_WritePin */
+#include <string.h>
 
-void test_ringbuffer(void)
+#define RX_SIZE 64
+#define DEC_SIZE 64
+#define TX_SIZE 64
+
+/* Fake peripherals: plain structs in RAM that the handle points at */
+static USART_TypeDef fake_usart;
+static DMA_Channel_TypeDef fake_rxdma;
+static DMA_Channel_TypeDef fake_txdma;
+
+static unsigned char rx_mem[RX_SIZE];
+static unsigned char rx_decoded_mem[DEC_SIZE];
+static unsigned char tx_mem[TX_SIZE];
+
+static dma_uart_t m_huart;
+static size_t dma_head;	/* where the simulated DMA writes next */
+
+/* Simulate the RX DMA receiving bytes: write into the ring and count CNDTR down, wrapping like circular mode */
+static void dma_receive(const unsigned char byte)
 {
+	rx_mem[dma_head++] = byte;
+	if(dma_head == RX_SIZE)
+	{
+		dma_head = 0;
+	}
+	fake_rxdma.CNDTR = (uint32_t)(RX_SIZE - dma_head);
+}
 
+void setUp(void)
+{
+	memset(&fake_usart, 0, sizeof(fake_usart));
+	memset(&fake_rxdma, 0, sizeof(fake_rxdma));
+	memset(&fake_txdma, 0, sizeof(fake_txdma));
+	memset(rx_mem, 0xAA, sizeof(rx_mem));	/* non-zero fill so stale bytes never look like delimiters */
+	memset(rx_decoded_mem, 0, sizeof(rx_decoded_mem));
+	memset(tx_mem, 0, sizeof(tx_mem));
+	memset(&m_huart, 0, sizeof(m_huart));
+	fake_hal_reset();
+	dma_head = 0;
+
+	TEST_ASSERT_EQUAL_INT(0, init_dma_uart(&m_huart, &fake_usart, &fake_rxdma, &fake_txdma,
+			rx_mem, sizeof(rx_mem),
+			rx_decoded_mem, sizeof(rx_decoded_mem),
+			tx_mem, sizeof(tx_mem)));
+}
+
+void tearDown(void)
+{
+}
+
+void test_init_arms_circular_rx_dma(void)
+{
+	TEST_ASSERT_EQUAL_UINT32(RX_SIZE, fake_rxdma.CNDTR);
+	TEST_ASSERT_BITS_HIGH(DMA_CCR_EN | DMA_CCR_CIRC, fake_rxdma.CCR);	//basic test for init state that this code depends on. INCOMPLETE
+}
+
+void test_drain_empty_ring_finds_no_frame(void)
+{
+	dma_uart_t * h = &m_huart;
+	for(int i = 0; i < 3; i++)
+	{
+		dma_receive(0);
+	}
+	size_t head = (h->rx_mem.size - (size_t)h->rxdma->CNDTR);
+	TEST_ASSERT_EQUAL(3, head);
+	h->rxdma->CNDTR = RX_SIZE;
+	h->tail = 0;
+	TEST_ASSERT_EQUAL_INT(NO_FRAME_FOUND_UART, m_uart_drain_cobs_decode(h));
+}
+
+/*
+*/
+void test_drain_decodes_single_frame(void)
+{
+	const unsigned char frame[] = {0x03, 0x11, 0x22, 0x00};	/* COBS encoding of {0x11, 0x22} */
+	const unsigned char expected[] = {0x11, 0x22};
+	for(int i = 0; i < sizeof(frame); i++)
+	{
+		dma_receive(frame[i]);
+	}
+
+	TEST_ASSERT_EQUAL_INT(SUCCESS_UART, m_uart_drain_cobs_decode(&m_huart));
+	TEST_ASSERT_EQUAL_size_t(sizeof(expected), m_huart.rx_decoded.length);
+	TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, m_huart.rx_decoded.buf, sizeof(expected));
+	TEST_ASSERT_EQUAL_size_t(sizeof(frame), m_huart.tail);
 }

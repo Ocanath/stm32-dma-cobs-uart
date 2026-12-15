@@ -89,3 +89,27 @@ void test_drain_decodes_single_frame(void)
 	TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, m_huart.rx_decoded.buf, sizeof(expected));
 	TEST_ASSERT_EQUAL_size_t(sizeof(frame), m_huart.tail);
 }
+
+/*dma fills with a huge frame with no delimiter anywhere*/
+void test_overrun(void)
+{
+	uint32_t tail = m_huart.tail;
+	printf("Tail=%d\n", tail);
+	size_t head = (m_huart.rx_mem.size - (size_t)m_huart.rxdma->CNDTR);
+	printf("Head=%d\n", head);
+	for(int i = 0; i < RX_SIZE+5; i++)
+	{
+		dma_receive(1);
+	}	//clobbered, with no delimiter (mid huge frame of 1's). We must not recover data, and must not desync by more than 1 valid frame 
+	//next valid frame WILL be dysynchronized because h->tail won't update to clear the junk, and will be stuck wherever the last frame was.
+	//so cobs fails, but that delimiter find will be what clears the junk and sets you up for the next valid frame.
+	int rc = m_uart_drain_cobs_decode(&m_huart);
+	TEST_ASSERT_EQUAL(NO_FRAME_FOUND_UART, rc);
+	TEST_ASSERT_EQUAL(tail, m_huart.tail);
+	dma_receive(0);
+	rc = m_uart_drain_cobs_decode(&m_huart);
+	TEST_ASSERT_EQUAL(SUCCESS_UART, rc);
+	printf("decoded len: %d\n", m_huart.rx_decoded.length);
+	printf("tail=%d\n",m_huart.tail);
+	//TODO: add checks on tail and head state	
+}

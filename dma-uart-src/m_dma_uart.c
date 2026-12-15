@@ -209,7 +209,6 @@ int m_uart_drain_cobs_decode(dma_uart_t * h)
 			return SUCCESS_UART;
 		}
 	}
-
 	return NO_FRAME_FOUND_UART;
 }
 

@@ -132,7 +132,8 @@ void m_uart_enable_rx_interrupt(dma_uart_t * h)
 {
 	h->Instance->CR1 |= USART_CR1_RXNEIE;
 }
-
+volatile int gl_cobs_decode_rc = 0;
+volatile uint32_t gl_err_count = 0;
 /*
  * Baremetal uart handler.
  *
@@ -151,7 +152,11 @@ void m_uart_it_handler(dma_uart_t * h)
 		h->rxdma->CCR &= ~DMA_CCR_EN;
 		h->rxdma->CNDTR = h->rx_mem.size;	//may need to frame disable/enable
 		h->rxdma->CCR |= DMA_CCR_EN;
-		cobs_decode_double_buffer(&h->rx_mem, &h->rx_decoded);
+		gl_cobs_decode_rc = cobs_decode_double_buffer(&h->rx_mem, &h->rx_decoded);
+		if(gl_cobs_decode_rc != 0)
+		{
+			gl_err_count++;
+		}
 		h->rx_decode_alias.len = h->rx_decoded.length; //dumb, but we have to copy the length because we have a dartt buffer and cobs buffer. Should really do something to unify these..
 	}
 

@@ -93,10 +93,8 @@ void test_drain_decodes_single_frame(void)
 /*dma fills with a huge frame with no delimiter anywhere*/
 void test_overrun(void)
 {
-	uint32_t tail = m_huart.tail;
-	printf("Tail=%d\n", tail);
-	size_t head = (m_huart.rx_mem.size - (size_t)m_huart.rxdma->CNDTR);
-	printf("Head=%d\n", head);
+	TEST_ASSERT_EQUAL(RX_SIZE, m_huart.rxdma->CNDTR);
+	TEST_ASSERT_EQUAL(0, m_huart.tail);	//setup enforces tail = 0
 	for(int i = 0; i < RX_SIZE+5; i++)
 	{
 		dma_receive(1);
@@ -105,7 +103,7 @@ void test_overrun(void)
 	//so cobs fails, but that delimiter find will be what clears the junk and sets you up for the next valid frame.
 	int rc = m_uart_drain_cobs_decode(&m_huart);
 	TEST_ASSERT_EQUAL(NO_FRAME_FOUND_UART, rc);
-	TEST_ASSERT_EQUAL(tail, m_huart.tail);
+	TEST_ASSERT_EQUAL(0, m_huart.tail);	//setup enforces tail = 0
 	dma_receive(0);
 	rc = m_uart_drain_cobs_decode(&m_huart);
 	TEST_ASSERT_EQUAL(SUCCESS_UART, rc);

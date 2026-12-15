@@ -101,8 +101,12 @@
     - -:test/support
   :source:
     - dma-uart-src/**
+    - external/dartt-protocol/src/
+    - external/byte-stuffing/C-COBS/
   :include:
     - dma-uart-src/** # In simple projects, this entry often duplicates :source
+    - external/dartt-protocol/src/
+    - external/byte-stuffing/C-COBS/
   :support:
     - test/support
   :libraries: []

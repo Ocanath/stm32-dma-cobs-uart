@@ -49,6 +49,7 @@ void m_uart_rxdma_handler(DMA_TypeDef * dma, uint32_t channel_index);
 void m_uart_txdma_handler(DMA_TypeDef * dma, uint32_t channel_index);
 int m_uart_dma_transmit(dma_uart_t * h);
 uint32_t m_uart_bytes_to_send(dma_uart_t * h);
+int m_uart_drain_cobs_decode(dma_uart_t * h);
 
 int init_dma_uart(dma_uart_t * h,
 		USART_TypeDef * Instance,

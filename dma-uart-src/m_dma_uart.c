@@ -193,7 +193,7 @@ int m_uart_drain_cobs_decode(dma_uart_t * h)
 					.encoded_state = COBS_ENCODED
 			};
 			cobs_decode_double_buffer(&encoded, &h->rx_decoded);
-
+			h->rx_decode_alias.len = h->rx_decoded.length;
 			//regardless of cobs success or failure, locating a delimiter means we have to pop the whole frame by assigning h->tail to the current tail
 			tail++;
 			if(tail == h->rx_mem.size)	//wrap before assignment

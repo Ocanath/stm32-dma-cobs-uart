@@ -20,6 +20,11 @@ static unsigned char tx_mem[TX_SIZE];
 static dma_uart_t m_huart;
 static size_t dma_head;	/* where the simulated DMA writes next */
 
+size_t get_head(dma_uart_t * h)
+{
+	return (h->rx_mem.size - (size_t)h->rxdma->CNDTR);
+}
+
 /* Simulate the RX DMA receiving bytes: write into the ring and count CNDTR down, wrapping like circular mode */
 static void dma_receive(const unsigned char byte)
 {
@@ -105,9 +110,60 @@ void test_overrun(void)
 	TEST_ASSERT_EQUAL(NO_FRAME_FOUND_UART, rc);
 	TEST_ASSERT_EQUAL(0, m_huart.tail);	//setup enforces tail = 0
 	dma_receive(0);
+	
+	TEST_ASSERT_EQUAL(6, get_head(&m_huart));
 	rc = m_uart_drain_cobs_decode(&m_huart);
 	TEST_ASSERT_EQUAL(SUCCESS_UART, rc);
-	printf("decoded len: %d\n", m_huart.rx_decoded.length);
-	printf("tail=%d\n",m_huart.tail);
-	//TODO: add checks on tail and head state	
+	TEST_ASSERT_EQUAL(4, m_huart.rx_decoded.length);
+}
+
+void test_advance_dma_after_drain(void)
+{
+
+}
+
+void test_wrap(void)
+{
+	for(int i = 0; i < RX_SIZE-5; i++)
+	{
+		dma_receive(1);
+	}	//clobbered, with no delimiter (mid huge frame of 1's). We must not recover data, and must not desync by more than 1 valid frame 
+	dma_receive(0);
+	
+	//setup. includes some basic coverage implicitly (confirming rx decode alias length assignment and wrapping behavior of the support handler)
+	TEST_ASSERT_EQUAL(RX_SIZE-5+1, get_head(&m_huart));
+	int rc = m_uart_drain_cobs_decode(&m_huart);
+	dma_receive(1);
+	TEST_ASSERT_EQUAL(0, rc);
+	TEST_ASSERT_EQUAL(m_huart.rx_decoded.length, m_huart.rx_decode_alias.len);
+	TEST_ASSERT_EQUAL(RX_SIZE-5+1-2, m_huart.rx_decoded.length);
+	TEST_ASSERT_EQUAL(m_huart.tail, get_head(&m_huart)-1);
+	
+	//emulate parser coming in and clearing lengths as a 'handled' signal
+	m_huart.rx_decoded.length= 0;
+	m_huart.rx_decode_alias.len = 0;
+	
+	
+	//real test. this causes us to wrap by...6 bytes?
+	char msg[] = "Hello World\n";
+	unsigned char txmsg[64] = {};
+	int len = snprintf(txmsg, sizeof(txmsg), "%s", msg);
+	cobs_buf_t cbtx = {
+		.buf = txmsg,
+		.size = sizeof(txmsg),
+		.length = len,
+		.encoded_state = COBS_DECODED
+	};
+	rc = cobs_encode_single_buffer(&cbtx);
+	TEST_ASSERT_EQUAL(0,rc);
+	for(int i = 0; i < cbtx.length; i++)
+	{
+		dma_receive(cbtx.buf[i]);
+	}
+
+	printf("head: %d, tail: %d\n",get_head(&m_huart), m_huart.tail);
+	rc = m_uart_drain_cobs_decode(&m_huart);
+	TEST_ASSERT_EQUAL(0, rc);
+	TEST_ASSERT_EQUAL(cbtx.length, m_huart.rx_decoded.length);
+	TEST_ASSERT_EQUAL_HEX_ARRAY(cbtx.buf, m_huart.rx_decoded.buf, cbtx.length);
 }

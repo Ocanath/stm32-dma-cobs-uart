@@ -138,7 +138,7 @@ void m_uart_it_handler(dma_uart_t * h)
 //		h->rxdma->CCR &= ~DMA_CCR_EN;
 //		h->rxdma->CNDTR = h->rx_mem.size;	//may need to frame disable/enable
 //		h->rxdma->CCR |= DMA_CCR_EN;
-//		cobs_decode_double_buffer(&h->rx_mem, &h->rx_decoded);
+//		cobs_decode(&h->rx_mem, &h->rx_decoded);
 //		h->rx_decode_alias.len = h->rx_decoded.length; //dumb, but we have to copy the length because we have a dartt buffer and cobs buffer. Should really do something to unify these..
 //	}
 
@@ -177,22 +177,24 @@ int m_uart_drain_cobs_decode(dma_uart_t * h)
 	size_t head = (h->rx_mem.size - (size_t)h->rxdma->CNDTR);
 	size_t start_tail = h->tail;
 	size_t tail = h->tail;
+	size_t n = 0;
 	for(; tail != head; tail++)
 	{
 		if(tail == h->rx_mem.size)
 		{
 			tail = 0;
 		}
+		n++;	//keep track of the *length* of visited members. so if tail has been checked, len is 1
 		if(h->rx_mem.buf[tail] == 0)
 		{
 			//delimiter
 			cobs_buf_t encoded = {
 					.buf = &(h->rx_mem.buf[start_tail]),
-					.length = (tail - start_tail) + 1,
+					.length = n,
 					.size = h->rx_mem.size - start_tail,
 					.encoded_state = COBS_ENCODED
 			};
-			cobs_decode_double_buffer(&encoded, &h->rx_decoded);
+			cobs_decode(&encoded, &h->rx_decoded);
 			h->rx_decode_alias.len = h->rx_decoded.length;
 			//regardless of cobs success or failure, locating a delimiter means we have to pop the whole frame by assigning h->tail to the current tail
 			tail++;

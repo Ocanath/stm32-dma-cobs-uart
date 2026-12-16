@@ -133,11 +133,11 @@ void test_wrap(void)
 	//setup. includes some basic coverage implicitly (confirming rx decode alias length assignment and wrapping behavior of the support handler)
 	TEST_ASSERT_EQUAL(RX_SIZE-5+1, get_head(&m_huart));
 	int rc = m_uart_drain_cobs_decode(&m_huart);
-	dma_receive(1);
+	// dma_receive(1);
 	TEST_ASSERT_EQUAL(0, rc);
 	TEST_ASSERT_EQUAL(m_huart.rx_decoded.length, m_huart.rx_decode_alias.len);
 	TEST_ASSERT_EQUAL(RX_SIZE-5+1-2, m_huart.rx_decoded.length);
-	TEST_ASSERT_EQUAL(m_huart.tail, get_head(&m_huart)-1);
+	TEST_ASSERT_EQUAL(m_huart.tail, get_head(&m_huart));
 	
 	//emulate parser coming in and clearing lengths as a 'handled' signal
 	m_huart.rx_decoded.length= 0;
@@ -161,9 +161,10 @@ void test_wrap(void)
 		dma_receive(cbtx.buf[i]);
 	}
 
+
 	printf("head: %d, tail: %d\n",get_head(&m_huart), m_huart.tail);
 	rc = m_uart_drain_cobs_decode(&m_huart);
 	TEST_ASSERT_EQUAL(0, rc);
-	TEST_ASSERT_EQUAL(cbtx.length, m_huart.rx_decoded.length);
-	TEST_ASSERT_EQUAL_HEX_ARRAY(cbtx.buf, m_huart.rx_decoded.buf, cbtx.length);
+	TEST_ASSERT_EQUAL(sizeof(msg), m_huart.rx_decoded.length);
+	TEST_ASSERT_EQUAL_UINT8_ARRAY(msg, m_huart.rx_decoded.buf, sizeof(msg));
 }

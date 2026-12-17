@@ -35,7 +35,7 @@ void m_uart_start_interrupts(dma_uart_t * h)
 //	h->Instance->CR1 |= (1 << 4);        //enable IDLE interrupt
 
 	//setup interrupts and UART config
-	h->Instance->CR1 |= USART_CR1_RE | USART_CR1_TE | USART_CR1_RXNEIE | USART_CR1_TCIE;
+	h->Instance->CR1 |= USART_CR1_RE | USART_CR1_TE | USART_CR1_TCIE;
 	h->Instance->CR3 |= USART_CR3_DMAR;
 	h->Instance->CR3 |= USART_CR3_DMAT;
 
@@ -176,7 +176,7 @@ uint32_t m_uart_bytes_to_send(dma_uart_t * h)
 /*
 Helper function to pop a whole frame. 
 */
-void pop_frame(dma_uart_t * h, size_t delimiter_index)
+static void pop_frame(dma_uart_t * h, size_t delimiter_index)
 {
 	if(h == NULL)
 	{
@@ -201,6 +201,13 @@ void pop_frame(dma_uart_t * h, size_t delimiter_index)
  * the tail is set by software. It marks 
  * 
  * It is absolutely possible to implement the reverse functionality of a LIFO or stack
+ * 
+ * 
+ * Usage:
+ * 
+ * This function is called once per loop iteration. On a hit, the decode buffer length will be nonzero.
+ * This is when the frame parser kicks in.
+ * 
  */
 int m_uart_drain_cobs_decode(dma_uart_t * h)
 {

@@ -216,7 +216,12 @@ int m_uart_drain_cobs_decode(dma_uart_t * h)
 		return ERROR_UART_BAD_INPUT;
 	}
 
-	size_t head = (h->rx_mem.size - (size_t)h->rxdma->CNDTR);
+	size_t cndtr = (size_t)h->rxdma->CNDTR;
+	if(cndtr == 0)
+	{
+		return NO_FRAME_FOUND_UART;	//hang guard; impossible to reach, but only with properly configured hardware.
+	}
+	size_t head = h->rx_mem.size - cndtr;
 	size_t start_tail = h->tail;
 	size_t tail = h->tail;
 	for(; tail != head; )

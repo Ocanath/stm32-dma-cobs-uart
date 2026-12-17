@@ -5,6 +5,7 @@
  *      Author: Ocanath
  */
 #include "m_dma_uart.h"
+#include "stdbool.h"
 // #include "uart_buffers.h"
 // #include "dartt_mctl_params.h"
 
@@ -17,6 +18,7 @@
 #define RXNE_BIT 	(1 << 5)
 #define TXE_BIT		(1 << 7)
 #define IDLE_BIT	(1 << 4)
+#define TC_BIT		(1 << 6)
 
 /*CR1 bits*/
 #define TXEIE		(1 << 7)
@@ -145,18 +147,6 @@ int init_dma_uart(dma_uart_t * h,
  * */
 void m_uart_it_handler(dma_uart_t * h)
 {
-//	uint16_t rdr = (uint16_t)h->Instance->RDR;	//read RDR, thus clearing the associated interrupt flag
-//	if(rdr == 0)	//rxne will always be zero, because the DMA clears the FIFO. That means we don't care about the state of that bit - we only need to check RDR, or alternatively the most recent value in DMA memory
-//	{
-//		h->rx_mem.length = (h->rx_mem.size - (size_t)h->rxdma->CNDTR);	//load length based on dma register status. It counts down so we just reverse it from the known transfer size
-//		//reset the dma pointer back to zero. we received a COBS frame, so everything preceeding is irrelevant.
-//		h->rxdma->CCR &= ~DMA_CCR_EN;
-//		h->rxdma->CNDTR = h->rx_mem.size;	//may need to frame disable/enable
-//		h->rxdma->CCR |= DMA_CCR_EN;
-//		cobs_decode(&h->rx_mem, &h->rx_decoded);
-//		h->rx_decode_alias.len = h->rx_decoded.length; //dumb, but we have to copy the length because we have a dartt buffer and cobs buffer. Should really do something to unify these..
-//	}
-
 	if(h->de_port != NULL)
 	{
 		uint32_t isr = h->Instance->ISR;
@@ -195,6 +185,18 @@ static void pop_frame(dma_uart_t * h, size_t delimiter_index)
 	}
 	//regardless of cobs success or failure, locating a delimiter means we have to pop the whole frame by assigning h->tail to the current tail
 	h->tail = delimiter_index;		//this effectively pops the whole frame off at once, with cheaper circular buffer logic (equality instead of division via modulo)
+}
+
+/*Poll the ISR for idle bit state*/
+static bool m_uart_idle_stat(dma_uart_t * h)
+{
+	return ((h->Instance->ISR & IDLE_BIT) != 0);
+}
+
+/*Clear idle. must be done after an idle has been received*/
+static void m_uart_clear_idle(dma_uart_t * h)
+{
+	h->Instance->ICR |= IDLE_BIT;
 }
 
 /**

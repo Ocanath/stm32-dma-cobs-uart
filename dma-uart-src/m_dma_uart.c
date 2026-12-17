@@ -215,7 +215,7 @@ int m_uart_drain_cobs_decode(dma_uart_t * h)
 			{
 				//copy the unwrapped frame to decoded buffer
 				h->rx_decoded.length = 0;
-				for(size_t i = start_tail; i != head; )
+				for(size_t i = start_tail; i != tail; )
 				{
 					if(h->rx_decoded.length == h->rx_decoded.size)
 					{

@@ -230,10 +230,6 @@ int m_uart_drain_cobs_decode(dma_uart_t * h)
 						.size = h->rx_mem.size - start_tail,
 						.encoded_state = COBS_ENCODED
 				};
-				if(encoded.length == 0)
-				{
-					return ERROR_DECODE;
-				}
 				int rc = cobs_decode(&encoded, &h->rx_decoded);
 				h->rx_decode_alias.len = h->rx_decoded.length;				
 				if(rc != COBS_SUCCESS)

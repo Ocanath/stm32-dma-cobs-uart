@@ -191,12 +191,8 @@ int m_uart_drain_cobs_decode(dma_uart_t * h)
 	size_t head = (h->rx_mem.size - (size_t)h->rxdma->CNDTR);
 	size_t start_tail = h->tail;
 	size_t tail = h->tail;
-	for(; tail != head; tail++)
+	for(; tail != head; )
 	{
-		if(tail == h->rx_mem.size)
-		{
-			tail = 0;
-		}
 		if(h->rx_mem.buf[tail] == 0)
 		{
 
@@ -219,13 +215,19 @@ int m_uart_drain_cobs_decode(dma_uart_t * h)
 			{
 				//copy the unwrapped frame to decoded buffer
 				h->rx_decoded.length = 0;
-				for(size_t i = start_tail; i != head; i++)
+				for(size_t i = start_tail; i != head; )
 				{
+					if(h->rx_decoded.length == h->rx_decoded.size)
+					{
+						return ERROR_MEMORY_OVERRUN;
+					}
+					h->rx_decoded.buf[h->rx_decoded.length++] = h->rx_mem.buf[i];
+					
+					i++;
 					if(i == h->rx_mem.size)
 					{
 						i = 0;
 					}
-					h->rx_decoded.buf[h->rx_decoded.length++] = h->rx_mem.buf[i];
 				}
 				//then decode in place
 				cobs_decode(&h->rx_decoded, &h->rx_decoded);
@@ -245,6 +247,13 @@ int m_uart_drain_cobs_decode(dma_uart_t * h)
 			//and the downstream handler has to zero that out once handled.
 			//but also, we have to exit this function once a frame was found. Preserving tail via h->tail means the next pass will pick up where we left off
 			return SUCCESS_UART;
+		}
+
+
+		tail++;
+		if(tail == h->rx_mem.size)
+		{
+			tail = 0;
 		}
 	}
 	return NO_FRAME_FOUND_UART;

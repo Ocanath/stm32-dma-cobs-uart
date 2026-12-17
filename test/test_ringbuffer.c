@@ -170,9 +170,37 @@ void test_wrap(void)
 }
 
 
+void test_frame_with_lastbyte_as_delimiter(void)
+{
+	unsigned char msg[64] = {};
+	for(int i = 0; i < 62; i++)
+	{
+		msg[i] = i+1;
+	}
+	cobs_buf_t cb = {
+		.buf = msg,
+		.length = 62,
+		.size = sizeof(msg)
+	};
+	int rc = cobs_encode_single_buffer(&cb);
+	TEST_ASSERT_EQUAL(0,rc);
+	TEST_ASSERT_EQUAL(64, cb.length);
+
+	for(int i = 0; i < cb.length; i++)
+	{
+		dma_receive(cb.buf[i]);
+	}
+	rc = m_uart_drain_cobs_decode(&m_huart);
+	// TEST_ASSERT_EQUAL(0, rc);
+	// TEST_ASSERT_EQUAL(62, m_huart.rx_decoded.length);
+
+
+}
+
 
 //test case: the drain function is called after every single byte is loaded. Does the logic still hold? (possibly not!)
 void test_poll_every_byte(void)
 {
 	
 }
+

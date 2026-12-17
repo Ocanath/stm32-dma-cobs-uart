@@ -165,6 +165,6 @@ void test_wrap(void)
 	printf("head: %d, tail: %d\n",get_head(&m_huart), m_huart.tail);
 	rc = m_uart_drain_cobs_decode(&m_huart);
 	TEST_ASSERT_EQUAL(0, rc);
-	TEST_ASSERT_EQUAL(sizeof(msg), m_huart.rx_decoded.length);
-	TEST_ASSERT_EQUAL_UINT8_ARRAY(msg, m_huart.rx_decoded.buf, sizeof(msg));
+	TEST_ASSERT_EQUAL(strlen(msg), m_huart.rx_decoded.length);
+	TEST_ASSERT_EQUAL_UINT8_ARRAY(msg, m_huart.rx_decoded.buf, strlen(msg));
 }

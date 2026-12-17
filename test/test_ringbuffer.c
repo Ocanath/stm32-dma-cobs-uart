@@ -168,3 +168,11 @@ void test_wrap(void)
 	TEST_ASSERT_EQUAL(strlen(msg), m_huart.rx_decoded.length);
 	TEST_ASSERT_EQUAL_UINT8_ARRAY(msg, m_huart.rx_decoded.buf, strlen(msg));
 }
+
+
+
+//test case: the drain function is called after every single byte is loaded. Does the logic still hold? (possibly not!)
+void test_poll_every_byte(void)
+{
+	
+}

@@ -40,7 +40,7 @@ typedef struct dma_uart_t
 	dartt_buffer_t tx_buf_alias;	//dartt data buffer - unencoded. encoding invalidates this buffer due to referring to the same memory, so be sure to invalidate by setting this len=0 after an encode.
 }dma_uart_t;
 
-enum {ERROR_COBS_COPY_BRANCH = -4, ERROR_MEMORY_OVERRUN = -3, ERROR_DMA_RING_EMPTY = -2, ERROR_UART_BAD_INPUT = -1, SUCCESS_UART = 0, NO_FRAME_FOUND_UART = 1};
+enum {ERROR_DECODE = -4, ERROR_MEMORY_OVERRUN = -3, ERROR_DMA_RING_EMPTY = -2, ERROR_UART_BAD_INPUT = -1, SUCCESS_UART = 0, NO_FRAME_FOUND_UART = 1};
 
 
 void m_uart_it_handler(dma_uart_t * h);

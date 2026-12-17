@@ -216,6 +216,7 @@ int m_uart_drain_cobs_decode(dma_uart_t * h)
 	{
 		if(h->rx_mem.buf[tail] == 0)
 		{
+			pop_frame(h, tail);	//always just pop the frame via h->tail immediately once delimiter is found
 
 			//From here, there are two cases to contend with:
 			//tail < head, in which case you can decode directly
@@ -229,8 +230,19 @@ int m_uart_drain_cobs_decode(dma_uart_t * h)
 						.size = h->rx_mem.size - start_tail,
 						.encoded_state = COBS_ENCODED
 				};
-				cobs_decode(&encoded, &h->rx_decoded);
+				if(encoded.length == 0)
+				{
+					return ERROR_DECODE;
+				}
+				int rc = cobs_decode(&encoded, &h->rx_decoded);
 				h->rx_decode_alias.len = h->rx_decoded.length;				
+				if(rc != COBS_SUCCESS)
+				{
+					h->rx_decoded.length = 0;
+					h->rx_decode_alias.len = h->rx_decoded.length;				
+					return ERROR_DECODE;
+				}
+				
 			}
 			else
 			{
@@ -241,7 +253,6 @@ int m_uart_drain_cobs_decode(dma_uart_t * h)
 					if(h->rx_decoded.length == h->rx_decoded.size)
 					{
 						//pop the frame before you return. there's a delimiter, so we have to clear it out, no matter what.
-						pop_frame(h, tail);
 						h->rx_decoded.length = 0;	//more bookkeeping: clear the decode length so the corrupted frame isn't collected by the loop
 						return ERROR_MEMORY_OVERRUN;
 					}
@@ -258,12 +269,12 @@ int m_uart_drain_cobs_decode(dma_uart_t * h)
 				h->rx_decode_alias.len = h->rx_decoded.length;
 				if(rc != COBS_SUCCESS)
 				{
-					pop_frame(h, tail);
-					return ERROR_COBS_COPY_BRANCH;
+					h->rx_decoded.length = 0;
+					h->rx_decode_alias.len = h->rx_decoded.length;				
+					return ERROR_DECODE;
 				}
 			}
-			//advance tail because it currently points to the delimiter
-			pop_frame(h, tail);
+
 			
 			//we need to do something to indicate to the software that a frame was found.
 			//I think that signal is h->rx_decoded.length?

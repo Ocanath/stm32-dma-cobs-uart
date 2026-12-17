@@ -392,9 +392,10 @@ void test_oversize_contiguous_frame_reports_error(void)
 	const unsigned char good[] = {0x11, 0x22};
 	const unsigned char big[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};	//encodes to 12 bytes
 	reinit_with_decode_size(8);
-	receive_frame(good, sizeof(good));	//0..3
+	receive_frame(good, sizeof(good));
 	TEST_ASSERT_EQUAL_INT(SUCCESS_UART, m_uart_drain_cobs_decode(&m_huart));
 	TEST_ASSERT_EQUAL_size_t(2, m_huart.rx_decoded.length);
+	TEST_ASSERT_EQUAL_UINT8_ARRAY(good, m_huart.rx_decoded.buf, 2);
 
 	receive_frame(big, sizeof(big));	//4..15
 	int rc = m_uart_drain_cobs_decode(&m_huart);

@@ -117,6 +117,7 @@ int init_dma_uart(dma_uart_t * h,
 	m_uart_start_interrupts(h);
 	h->de_port = NULL;//sentinel pointer value
 	h->de_pin = 0;
+	h->tail = 0;
 	return 0;
 }
 

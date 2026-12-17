@@ -203,7 +203,7 @@ int m_uart_drain_cobs_decode(dma_uart_t * h)
 			//From here, there are two cases to contend with:
 			//tail < head, in which case you can decode directly
 			//tail > head, i.e. you wrapped around, in which case you have to copy *wrapped* into the decode buffer and then decode in place
-			if(tail < head)
+			if(start_tail < head)
 			{
 				//delimiter
 				cobs_buf_t encoded = {

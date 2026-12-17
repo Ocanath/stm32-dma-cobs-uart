@@ -34,6 +34,10 @@ void m_uart_start_interrupts(dma_uart_t * h)
 //	h->Instance->CR1 &= ~(1 << 7);       //disable TX interrupt
 //	h->Instance->CR1 |= (1 << 4);        //enable IDLE interrupt
 
+
+	/*TODO: Enable TCIE if and only if RS485 is active.
+	 * This is a contract change. Must assert RS485 mode before calling init
+	 * */
 	//setup interrupts and UART config
 	h->Instance->CR1 |= USART_CR1_RE | USART_CR1_TE | USART_CR1_TCIE;
 	h->Instance->CR3 |= USART_CR3_DMAR;

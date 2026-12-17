@@ -173,6 +173,26 @@ uint32_t m_uart_bytes_to_send(dma_uart_t * h)
 	return h->txdma->CNDTR;
 }
 
+/*
+Helper function to pop a whole frame. 
+*/
+void pop_frame(dma_uart_t * h, size_t delimiter_index)
+{
+	if(h == NULL)
+	{
+		return; 
+	}
+
+	//pop the frame before you return. there's a delimiter, so we have to clear it out, no matter what.
+	delimiter_index++;
+	if(delimiter_index == h->rx_mem.size)	//wrap before assignment
+	{
+		delimiter_index = 0;
+	}
+	//regardless of cobs success or failure, locating a delimiter means we have to pop the whole frame by assigning h->tail to the current tail
+	h->tail = delimiter_index;		//this effectively pops the whole frame off at once, with cheaper circular buffer logic (equality instead of division via modulo)
+}
+
 /**
  * Folded up logic:
  * Treat the DMA like a FIFO buffer of messages.
@@ -220,6 +240,9 @@ int m_uart_drain_cobs_decode(dma_uart_t * h)
 				{
 					if(h->rx_decoded.length == h->rx_decoded.size)
 					{
+						//pop the frame before you return. there's a delimiter, so we have to clear it out, no matter what.
+						pop_frame(h, tail);
+						h->rx_decoded.length = 0;	//more bookkeeping: clear the decode length so the corrupted frame isn't collected by the loop
 						return ERROR_MEMORY_OVERRUN;
 					}
 					h->rx_decoded.buf[h->rx_decoded.length++] = h->rx_mem.buf[i];
@@ -231,18 +254,17 @@ int m_uart_drain_cobs_decode(dma_uart_t * h)
 					}
 				}
 				//then decode in place
-				cobs_decode(&h->rx_decoded, &h->rx_decoded);
+				int rc = cobs_decode(&h->rx_decoded, &h->rx_decoded);
 				h->rx_decode_alias.len = h->rx_decoded.length;
+				if(rc != COBS_SUCCESS)
+				{
+					pop_frame(h, tail);
+					return ERROR_COBS_COPY_BRANCH;
+				}
 			}
 			//advance tail because it currently points to the delimiter
-			tail++;
-			if(tail == h->rx_mem.size)	//wrap before assignment
-			{
-				tail = 0;
-			}
-			//regardless of cobs success or failure, locating a delimiter means we have to pop the whole frame by assigning h->tail to the current tail
-			h->tail = tail;		//this effectively pops the whole frame off at once, with cheaper circular buffer logic (equality instead of division via modulo)
-
+			pop_frame(h, tail);
+			
 			//we need to do something to indicate to the software that a frame was found.
 			//I think that signal is h->rx_decoded.length?
 			//and the downstream handler has to zero that out once handled.

@@ -10,6 +10,7 @@
 #include "main.h"
 #include "cobs.h"
 #include "dartt.h"
+#include "stdbool.h"
 
 /*The following structure is used to implement
  * the baremetal interrupt handler. The actual
@@ -61,5 +62,9 @@ int init_dma_uart(dma_uart_t * h,
 		size_t rx_decoded_mem_size,
 		unsigned char * tx_mem,
 		size_t tx_mem_size);
+
+void m_uart_clear_idle(dma_uart_t * h);
+bool m_uart_idle_stat(dma_uart_t * h);
+
 
 #endif /* M_UART_H_ */

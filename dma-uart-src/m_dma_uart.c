@@ -5,7 +5,6 @@
  *      Author: Ocanath
  */
 #include "m_dma_uart.h"
-#include "stdbool.h"
 // #include "uart_buffers.h"
 // #include "dartt_mctl_params.h"
 
@@ -188,13 +187,13 @@ static void pop_frame(dma_uart_t * h, size_t delimiter_index)
 }
 
 /*Poll the ISR for idle bit state*/
-static bool m_uart_idle_stat(dma_uart_t * h)
+bool m_uart_idle_stat(dma_uart_t * h)
 {
 	return ((h->Instance->ISR & IDLE_BIT) != 0);
 }
 
 /*Clear idle. must be done after an idle has been received*/
-static void m_uart_clear_idle(dma_uart_t * h)
+void m_uart_clear_idle(dma_uart_t * h)
 {
 	h->Instance->ICR |= IDLE_BIT;
 }

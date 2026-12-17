@@ -123,10 +123,20 @@ int init_dma_uart(dma_uart_t * h,
 /*
  * Baremetal uart handler.
  *
- * Note: may require timer to trigger based on rx activity, to reset if partial frame detected. Depends on the behavior of the IDLE interrupt in
- * edge cases.
+ * Note on RS485:
+ * 	Arbitration likely requires IDLE line based response triggering for fast peripherals.
+ * 	I.e. in the current setup, when 485 is active (i.e. non-null DE sentinel - may want a better mode signal than that)
+ * 	a fast as hell MCU will start issuing a reply before one idle character has elapsed to conclude the frame for a MODBUS or similar.
+ *	Not a problem on UART because there's no bus arbitration to contend with - but if the controller is too slow to release DE, you have a
+ *	collision.
  *
- * Idea: simultaneously do PPP unstuffing
+ *	This was an issue on the Ability Hand. Wasn't an issue on the encoders, interestingly enough, but that was probably by a hair
+ *	due to the slower MCU.
+ *
+ *
+ *	The drain_decode design implements a FIFO
+ *
+ *
  * */
 void m_uart_it_handler(dma_uart_t * h)
 {
@@ -164,8 +174,12 @@ uint32_t m_uart_bytes_to_send(dma_uart_t * h)
 
 /**
  * Folded up logic:
- * 	-'pop' by advancing tail until you see a delimiter
- * 	-once you
+ * Treat the DMA like a FIFO buffer of messages.
+ * 
+ * The head is set by hardware (CNDTR) and is snapshotted at the beginning of the program. CNDTR is not referenced later in the function to avoid desync/errors.
+ * the tail is set by software. It marks 
+ * 
+ * It is absolutely possible to implement the reverse functionality of a LIFO or stack
  */
 int m_uart_drain_cobs_decode(dma_uart_t * h)
 {
@@ -177,31 +191,53 @@ int m_uart_drain_cobs_decode(dma_uart_t * h)
 	size_t head = (h->rx_mem.size - (size_t)h->rxdma->CNDTR);
 	size_t start_tail = h->tail;
 	size_t tail = h->tail;
-	size_t n = 0;
 	for(; tail != head; tail++)
 	{
 		if(tail == h->rx_mem.size)
 		{
 			tail = 0;
 		}
-		n++;	//keep track of the *length* of visited members. so if tail has been checked, len is 1
 		if(h->rx_mem.buf[tail] == 0)
 		{
-			//delimiter
-			cobs_buf_t encoded = {
-					.buf = &(h->rx_mem.buf[start_tail]),
-					.length = n,
-					.size = h->rx_mem.size - start_tail,
-					.encoded_state = COBS_ENCODED
-			};
-			cobs_decode(&encoded, &h->rx_decoded);
-			h->rx_decode_alias.len = h->rx_decoded.length;
-			//regardless of cobs success or failure, locating a delimiter means we have to pop the whole frame by assigning h->tail to the current tail
+
+			//From here, there are two cases to contend with:
+			//tail < head, in which case you can decode directly
+			//tail > head, i.e. you wrapped around, in which case you have to copy *wrapped* into the decode buffer and then decode in place
+			if(tail < head)
+			{
+				//delimiter
+				cobs_buf_t encoded = {
+						.buf = &(h->rx_mem.buf[start_tail]),
+						.length = (tail - start_tail) + 1,
+						.size = h->rx_mem.size - start_tail,
+						.encoded_state = COBS_ENCODED
+				};
+				cobs_decode(&encoded, &h->rx_decoded);
+				h->rx_decode_alias.len = h->rx_decoded.length;				
+			}
+			else
+			{
+				//copy the unwrapped frame to decoded buffer
+				h->rx_decoded.length = 0;
+				for(size_t i = start_tail; i != head; i++)
+				{
+					if(i == h->rx_mem.size)
+					{
+						i = 0;
+					}
+					h->rx_decoded.buf[h->rx_decoded.length++] = h->rx_mem.buf[i];
+				}
+				//then decode in place
+				cobs_decode(&h->rx_decoded, &h->rx_decoded);
+				h->rx_decode_alias.len = h->rx_decoded.length;
+			}
+			//advance tail because it currently points to the delimiter
 			tail++;
 			if(tail == h->rx_mem.size)	//wrap before assignment
 			{
 				tail = 0;
 			}
+			//regardless of cobs success or failure, locating a delimiter means we have to pop the whole frame by assigning h->tail to the current tail
 			h->tail = tail;		//this effectively pops the whole frame off at once, with cheaper circular buffer logic (equality instead of division via modulo)
 
 			//we need to do something to indicate to the software that a frame was found.
